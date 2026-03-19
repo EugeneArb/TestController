@@ -5,7 +5,7 @@ using TestCntroller.Models;
 
 namespace TestCntroller.Providers
 {
-    public class ModelProvider : IModelProvider
+    public class MySqlModelProvider : IModelProvider
     {
         //private static readonly ConcurrentDictionary<string, ModelInfo> _items = new()
         //{
@@ -35,26 +35,77 @@ namespace TestCntroller.Providers
         private readonly MySqlDbConnectionProvider _dbConnection;
         private ConcurrentDictionary<string, ModelInfo> _items = new();
 
-        public ModelProvider(MySqlDbConnectionProvider dbConnection)
+        public MySqlModelProvider(MySqlDbConnectionProvider dbConnection)
         {
             _dbConnection = dbConnection;
         }
 
-        private async Task LoadAllModels()
-        {
-            await _dbConnection.OpenAsync();
+        #region SqlQueries
 
-            const string sql = @"
+        const string sqlLoadAllModels = @"
         SELECT 
             id AS Id,
             title AS Title,
             notes AS Notes,
             create_date AS CreatedAt
-        FROM models";
+        FROM models
+ORDER BY id DESC;";
+
+        const string sqlGetById = @"
+        SELECT 
+            id AS Id,
+            title AS Title,
+            notes AS Notes,
+            create_date AS CreatedAt
+        FROM models
+        WHERE id = @Id";
+
+        const string sqlGetListModel = @"
+        SELECT 
+            id AS Id,
+            title AS Title,
+            notes AS Notes,
+            create_date AS CreatedAt
+        FROM models
+        ORDER BY id DESC
+        LIMIT @Take OFFSET @Skip";
+
+        const string sqlUpdate = @"UPDATE models
+                      SET title = @Title,
+                          notes = @Notes
+                      WHERE id = @Id;";
+
+        const string sqlCreateModel = @"
+        INSERT INTO models (title, notes, create_date)
+        VALUES (@Title, @Notes, @CreatedAt);
+
+        SELECT 
+            id AS Id,
+            title AS Title,
+            notes AS Notes,
+            create_date AS CreatedAt
+        FROM models
+        WHERE id = LAST_INSERT_ID();";
+
+        const string sqlSelect = @"SELECT id AS Id,
+                             title AS Title,
+                             notes AS Notes,
+                             create_date AS CreatedAt
+                      FROM models
+                      WHERE id = @Id;";
+
+        const string sqlDelete = "DELETE FROM models WHERE id = @Id";
+
+        #endregion
+
+
+        private async Task LoadAllModels()
+        {
+            await _dbConnection.OpenAsync();
 
             await using var connection = _dbConnection.GetRawConnection();
 
-            var items = await _dbConnection.GetRawConnection().QueryAsync<ModelInfo>(sql);
+            var items = await _dbConnection.GetRawConnection().QueryAsync<ModelInfo>(sqlLoadAllModels);
 
             var _items = new ConcurrentDictionary<string, ModelInfo>(
                 items.ToDictionary(m => m.Id)
@@ -68,19 +119,10 @@ namespace TestCntroller.Providers
         {
             //_items.TryGetValue(id, out var item);
             //return item;
-            const string sql = @"
-        SELECT 
-            id AS Id,
-            title AS Title,
-            notes AS Notes,
-            create_date AS CreatedAt
-        FROM models
-        WHERE id = @Id";
-
             await using var connection = _dbConnection.GetRawConnection();
 
             return await connection.QueryFirstOrDefaultAsync<ModelInfo>(
-                sql,
+                sqlGetById,
                 new { Id = int.Parse(id) }
             );
         }
@@ -89,20 +131,10 @@ namespace TestCntroller.Providers
         {
             //var result = _items.Values.Skip(skip).Take(take);
 
-            const string sql = @"
-        SELECT 
-            id AS Id,
-            title AS Title,
-            notes AS Notes,
-            create_date AS CreatedAt
-        FROM models
-        ORDER BY id
-        LIMIT @Take OFFSET @Skip";
-
             await using var connection = _dbConnection.GetRawConnection();
 
             var items = await connection.QueryAsync<ModelInfo>(
-                sql,
+                sqlGetListModel,
                 new { Skip = skip, Take = take }
             );
 
@@ -114,23 +146,11 @@ namespace TestCntroller.Providers
 
         public async Task<ModelInfo> CreateAsync(ModelInfo item, CancellationToken ct = default)
         {
-            const string sql = @"
-        INSERT INTO models (title, notes, create_date)
-        VALUES (@Title, @Notes, @CreatedAt);
-
-        SELECT 
-            id AS Id,
-            title AS Title,
-            notes AS Notes,
-            create_date AS CreatedAt
-        FROM models
-        WHERE id = LAST_INSERT_ID();";
-
             item.CreatedAt = DateTime.UtcNow;
 
             await using var connection = _dbConnection.GetRawConnection();
 
-            var created = await connection.QuerySingleAsync<ModelInfo>(sql, new
+            var created = await connection.QuerySingleAsync<ModelInfo>(sqlCreateModel, new
             {
                 item.Title,
                 item.Notes,
@@ -140,56 +160,37 @@ namespace TestCntroller.Providers
             return created;
         }
 
-
-        public async Task<ModelInfo?> UpdateAsync(string id, Action<ModelInfo> update, CancellationToken ct = default)
+        #region UpdateModels
+        public async Task<ModelInfo?> UpdateAsync(string id, ModelRequest req, CancellationToken ct = default)
         {
-            //if (!_items.TryGetValue(id, out var item))
-            //    return null;
+            
 
-            //update(item);
-
-            //await _dbConnection.OpenAsync();
-
-            var sqlSelect = @"SELECT id AS Id, title AS Title, notes AS Notes, create_date AS CreatedAt
-                      FROM models
-                      WHERE id = @Id;";
-
-            var item = await _dbConnection.GetRawConnection()
-                .QueryFirstOrDefaultAsync<ModelInfo>(sqlSelect, new { Id = int.Parse(id) });
-
-            if (item == null)
-                return null;
-
-            //update(item);
-
-            var sqlUpdate = @"UPDATE models
-                      SET title = @Title,
-                          notes = @Notes
-                      WHERE id = @Id;";
-
-            await _dbConnection.GetRawConnection()
+            var rows = await _dbConnection.GetRawConnection()
                 .ExecuteAsync(sqlUpdate, new
                 {
                     Id = int.Parse(id),
-                    Title = item.Title,
-                    Notes = item.Notes
+                    Title = req.Title,
+                    Notes = req.Notes
                 });
 
-            var updatedItem = await _dbConnection.GetRawConnection()
-                .QueryFirstOrDefaultAsync<ModelInfo>(sqlSelect, new { Id = int.Parse(id) });
-
-            return updatedItem;
+            if (rows == 0)
+                return null;
+                        
+            return await _dbConnection.GetRawConnection()
+                .QueryFirstOrDefaultAsync<ModelInfo>(sqlSelect, new
+                {
+                    Id = int.Parse(id)
+                });
         }
+        #endregion
 
 
         public async Task<bool> DeleteAsync(string id, CancellationToken ct = default)
         {
             await _dbConnection.OpenAsync();
 
-            var sql = "DELETE FROM models WHERE id = @Id";
-
             var rows = await _dbConnection.GetRawConnection()
-                .ExecuteAsync(sql, new { Id = int.Parse(id) });
+                .ExecuteAsync(sqlDelete, new { Id = int.Parse(id) });
 
             if (rows > 0)
             {
@@ -208,7 +209,7 @@ namespace TestCntroller.Providers
 
         Task IHostedService.StopAsync(CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
+            return Task.CompletedTask;
         }
     }
 }

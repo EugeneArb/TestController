@@ -26,7 +26,10 @@ namespace TestCntroller.Controllers
         {
             var result = await _userProvider.RegisterAsync(req.Username, req.Password);
             if (!result)
-                return BadRequest("Користувач вже існує");
+                return BadRequest(new ErrorMessage
+                {
+                    Message = "Користувач вже існує"
+                });
 
             return Ok();
         }
@@ -35,10 +38,13 @@ namespace TestCntroller.Controllers
         public async Task<IActionResult> Login([FromBody] LoginRequest req)
         {
             var user = await _userProvider.LoginAsync(req.Username, req.Password);
-            if (user == null) return Unauthorized("Невірний логін або пароль");
-            Console.WriteLine("Id: " + user.Id);
-            Console.WriteLine("Username: " + (user.Username ?? "NULL"));
-            Console.WriteLine("Role: " + (user.Role ?? "NULL"));
+            if (user == null) return Unauthorized(new ErrorMessage
+            {
+                Message = "Невірний логін або пароль" 
+            });
+            //Console.WriteLine("Id: " + user.Id);
+            //Console.WriteLine("Username: " + (user.Username ?? "NULL"));
+            //Console.WriteLine("Role: " + (user.Role ?? "NULL"));
             var token = GenerateJwt(user);
             return Ok(new { token });
         }

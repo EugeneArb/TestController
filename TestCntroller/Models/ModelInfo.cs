@@ -9,10 +9,9 @@
         //public DateTimeOffset? CompletedAt { get; set; }
     }
 
-    public class CreateModelRequest
+    public class ModelRequest
     {
         public string Title { get; set; } = default!;
         public string? Notes { get; set; }
     }
-
 }

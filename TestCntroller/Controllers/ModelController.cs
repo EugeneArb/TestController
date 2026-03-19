@@ -28,6 +28,15 @@ public class ModelController(IModelProvider _provider) : ControllerBase
     [HttpGet("{id}")]
     public async Task<ActionResult<ModelInfo>> Get(string id)
     {
+        //перевірка id
+        if(!int.TryParse(id, out var intId))
+        {
+
+            return BadRequest(new ErrorMessage
+            { 
+                Message = "ID має бути числом."
+            });//json
+        }
         var item = await _provider.GetAsync(id);
 
         if (item == null) return NotFound();
@@ -37,7 +46,7 @@ public class ModelController(IModelProvider _provider) : ControllerBase
     [Authorize]
     // POST: api/model
     [HttpPost]
-    public async Task<ActionResult<ModelInfo>> Create(CreateModelRequest request)
+    public async Task<ActionResult<ModelInfo>> Create(ModelRequest request)
     {
         var model = new ModelInfo
         {
@@ -55,18 +64,24 @@ public class ModelController(IModelProvider _provider) : ControllerBase
     [Authorize]
     // PUT: api/model/{id}
     [HttpPut("{id}")]
-    public async Task<ActionResult<ModelInfo>> Update(string id, [FromBody] string newTitle)
+    public async Task<ActionResult<ModelInfo>> Update(string id, [FromBody] ModelRequest modelRequest)
     {
-        if (string.IsNullOrWhiteSpace(newTitle))
+        if (string.IsNullOrWhiteSpace(modelRequest.Title))
         {
-            return BadRequest("Назва не може бути порожньою.");
+            return BadRequest(new ErrorMessage
+            {
+                Message = "Назва не може бути порожньою."
+            });
         }
 
-        var updated = await _provider.UpdateAsync(id, m => m.Title = newTitle);
+        var updated = await _provider.UpdateAsync(id, modelRequest);
 
         if (updated == null)
         {
-            return NotFound($"Модель з ID {id} не знайдена.");
+            return NotFound(new ErrorMessage
+            {
+                Message = $"Модель з ID {id} не знайдена."
+            });
         }
 
         return Ok(updated);

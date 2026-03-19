@@ -7,7 +7,7 @@ namespace TestCntroller.Abstractions.Providers
         Task<ModelInfo?> GetAsync(string id, CancellationToken ct = default);
         IAsyncEnumerable<ModelInfo> ListAsync(int skip, int take, CancellationToken ct = default);
         Task<ModelInfo> CreateAsync(ModelInfo item, CancellationToken ct = default);
-        Task<ModelInfo?> UpdateAsync(string id, Action<ModelInfo> update, CancellationToken ct = default);
+        Task<ModelInfo?> UpdateAsync(string id, ModelRequest req, CancellationToken ct = default);
         Task<bool> DeleteAsync(string id, CancellationToken ct = default);
         int Count { get; }
     }

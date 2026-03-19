@@ -6,20 +6,33 @@ using TestCntroller.Models;
 
 namespace TestCntroller.Providers
 {
-    public class UserProvider : IUserProvider
+    public class MySqlUserProvider : IUserProvider
     {
         private readonly MySqlDbConnectionProvider _dbConnection;
         private List<User> _usersCache = new();
 
-        public UserProvider(MySqlDbConnectionProvider dbConnection)
+        public MySqlUserProvider(MySqlDbConnectionProvider dbConnection)
         {
             _dbConnection = dbConnection;
         }
 
-        // Завантаження всіх користувачів з бази
-        private async Task LoadAllUsers()
-        {
-            const string sql = @"
+        #region SqlQueries
+        const string sqlLogin = @"
+SELECT 
+    id AS Id,
+    name AS Username,
+    password AS PasswordHash,
+    role AS Role,
+    create_date AS CreatedAt
+FROM users
+WHERE name = @Username AND password = @PasswordHash";
+
+        const string sqlRegister = @"
+        INSERT INTO users (name, password, role, create_date)
+        VALUES (@Username, @PasswordHash, 'User', @CreatedAt);
+        SELECT LAST_INSERT_ID();";
+
+        const string sqlLoadModels = @"
         SELECT 
             id AS Id,
             name AS Username,
@@ -27,12 +40,16 @@ namespace TestCntroller.Providers
             role AS Role,
             create_date AS CreatedAt
         FROM users";
+        #endregion
 
+        // Завантаження всіх користувачів з бази
+        private async Task LoadAllUsers()
+        {
             await _dbConnection.OpenAsync();
 
             await using var connection = _dbConnection.GetRawConnection();
 
-            var users = await connection.QueryAsync<User>(sql);
+            var users = await connection.QueryAsync<User>(sqlLoadModels);
 
             _usersCache = users.ToList();
         }
@@ -96,17 +113,12 @@ namespace TestCntroller.Providers
             var passwordHash = HashPassword(password);
             var createdAt = DateTime.UtcNow;
 
-            const string sql = @"
-        INSERT INTO users (name, password, role, create_date)
-        VALUES (@Username, @PasswordHash, 'User', @CreatedAt);
-        SELECT LAST_INSERT_ID();";
-
             await using var connection = _dbConnection.GetRawConnection();
             //await connection.OpenAsync();
 
             try
             {
-                var newId = await connection.QuerySingleAsync<int>(sql, new
+                var newId = await connection.QuerySingleAsync<int>(sqlRegister, new
                 {
                     Username = username,
                     PasswordHash = passwordHash,
@@ -145,18 +157,9 @@ namespace TestCntroller.Providers
         {
             var passwordHash = HashPassword(password);
 
-            const string sql = @"
-SELECT 
-    id AS Id,
-    name AS Username,
-    password AS PasswordHash,
-    role AS Role,
-    create_date AS CreatedAt
-FROM users
-WHERE name = @Username AND password = @PasswordHash";
             await using var connection = _dbConnection.GetRawConnection();
 
-            return await connection.QueryFirstOrDefaultAsync<User>(sql, new
+            return await connection.QueryFirstOrDefaultAsync<User>(sqlLogin, new
             {
                 Username = username,
                 PasswordHash = passwordHash

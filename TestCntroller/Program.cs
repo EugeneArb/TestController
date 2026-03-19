@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Refit;
 using System.Text;
 using TestCntroller.Abstractions.Providers;
 using TestCntroller.Providers;
@@ -43,10 +44,15 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // 4. Реєстрація Провайдерів
-builder.Services.AddSingleton<IUserProvider, UserProvider>().AddHostedService(x => x.GetRequiredService<IUserProvider>());
+builder.Services.AddSingleton<IUserProvider, MySqlUserProvider>().AddHostedService(x => x.GetRequiredService<IUserProvider>());
 builder.Services.AddSingleton<IMySqlDbConnection, MySqlDbConnectionProvider>(sp => new MySqlDbConnectionProvider(connectionString!));
-builder.Services.AddSingleton<IModelProvider, ModelProvider>();
+builder.Services.AddSingleton<IModelProvider, MySqlModelProvider>();
 builder.Services.AddSingleton<MySqlDbConnectionProvider>(sp => new MySqlDbConnectionProvider(connectionString!));
+builder.Services
+    .AddRefitClient<ITVMazeApi>()
+    .ConfigureHttpClient(c => c.BaseAddress = new Uri("https://api.tvmaze.com"));
+
+builder.Services.AddScoped<ITvMazeProvider, TvMazeProvider>();
 
 var app = builder.Build();
 
